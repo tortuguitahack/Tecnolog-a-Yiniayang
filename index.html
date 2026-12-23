@@ -317,6 +317,9 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);line-
 <script>
 // ================= CONFIG =================
 const BASE_PRICE_USD = 6.99;
+const GATEWAY_BASE = 'http://localhost:5000';
+const PRODUCTS_JSON_URL = 'products.json';
+let allProducts = [];
 const COUNTRIES = {
   BO:{name:'Bolivia',code:'BOB',symbol:'Bs.',lang:'es',bank:'Banco Mercantil Santa Cruz',acc:'4069474188',ci:'5808841TJ',flag:'🇧🇴'},
   AR:{name:'Argentina',code:'ARS',symbol:'$',lang:'es',bank:'Banco Nación',acc:'CBU 12345678',ci:'Alias: DIHACKTOR.AR',flag:'🇦🇷'},
@@ -344,7 +347,7 @@ const LANG={
   en:{products:'Products',categories:'Categories',experts:'Experts',buy:'Buy',featTitle:'What each product includes',featDesc:'Complete content to master any AI area',catTitle:'Explore the Catalog',catDesc:'More than 1 million products organized by category and level',buyTitle:'Ready to master AI?',buySub:'1,020,895 products. 80+ experts. 20 categories.<br>Fixed price:',payTitle:'Available Payment Gateways',payDesc:'Choose the method that best suits your country. All prices equal $6.99 USD.',footerCopy:'© 2026 DIHACKTOR Ω — 1,020,895 products | $6.99 USD | No Stripe',email:'Your email (required to receive access)',btnPay:'Pay and complete purchase',msgOk:'Purchase completed! Order created.',msgErr:'Could not connect to capture server.',detecting:'Detecting country…',priceFixed:'Fixed Price'},
   pt:{products:'Produtos',categories:'Categorias',experts:'Especialistas',buy:'Comprar',featTitle:'O que cada produto inclui',featDesc:'Conteúdo completo para dominar qualquer área de IA',catTitle:'Explore o Catálogo',catDesc:'Mais de 1 milhão de produtos organizados por categoría e nível',buyTitle:'Pronto para dominar a IA?',buySub:'1,020,895 produtos. 80+ especialistas. 20 categorias.<br>Preço fixo:',payTitle:'Gateways de Pagamento Disponíveis',payDesc:'Escolha o método que melhor se adapte ao seu país. Todos os preços equivalen a $6.99 USD.',footerCopy:'© 2026 DIHACKTOR Ω — 1,020,895 productos | $6.99 USD | Sem Stripe',email:'Seu email (obrigatório para receber acceso)',btnPay:'Pagar e concluir compra',msgOk:'Compra concluída! Pedido criado.',msgErr:'Não foi possível conectar ao servidor de captura.',detecting:'Detectando país…',priceFixed:'Preço Fijo'}
 };
-let state={country:'US',lang:'en',rate:1,rates:{},products:[]};
+let state={country:'US',lang:'en',rate:1,rates:{},products:[],selectedProductName:''};
 
 function fmt(n,c=2){return n.toLocaleString(undefined,{minimumFractionDigits:c,maximumFractionDigits:c});}
 function money(n){return fmt(n,2);}
@@ -419,9 +422,9 @@ function genProducts(n=100){
   }
   return p;
 }
-function renderProducts(filter='all'){
+async function renderProducts(filter='all'){
   const g=document.getElementById('productsGrid');
-  if(!state.products.length)state.products=genProducts(100);
+  if(!allProducts.length){try{const r=await fetch(PRODUCTS_JSON_URL,{cache:'no-store'});const d=await r.json();allProducts=d.products||[];}catch(e){allProducts=[];}}if(!allProducts.length){state.products=genProducts(100);}else{state.products=allProducts;}
   let ps=state.products;if(filter!=='all')ps=ps.filter(x=>x.lvl===filter);
   const c=COUNTRIES[state.country];
   g.innerHTML=ps.map(x=>`<div class="card" data-level="${x.lvl}" data-cat="${x.cat}">
@@ -431,6 +434,7 @@ function renderProducts(filter='all'){
 }
 // ================= CHECKOUT =================
 function showBuy(name,price){
+  selectedProductName = name;
   document.getElementById('modalName').textContent=name;
   document.getElementById('modalPrice').textContent=fmtLocal()+' '+COUNTRIES[state.country].code;
   document.getElementById('buyModal').classList.add('active');
@@ -442,7 +446,7 @@ async function handleCheckout(e){
   const tx_id=document.getElementById('checkoutTxId').value;
   const msg=document.getElementById('checkoutMsg');const btn=document.getElementById('checkoutBtn');const l=LANG[state.lang]||LANG.es;
   try{btn.disabled=true;btn.textContent='Procesando…';
-    const r=await fetch('http://localhost:3000/api/v1/gateways/capture-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tx_id,monto:BASE_PRICE_USD,tipo_pasarela:'crypto'})});
+    const r=await fetch(GATEWAY_BASE + '/capture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tx_id,email:'cliente@yinitech.local',monto:BASE_PRICE_USD,moneda:'USD',metodo:'crypto',producto:state.selectedProductName,pais:'US'})});
     const d=await r.json();if(r.ok){msg.style.color='var(--green)';msg.textContent=l.msgOk;msg.style.display='block';setTimeout(closeBuy,1500);}
     else{msg.style.color='var(--red)';msg.textContent=d.error||l.msgErr;msg.style.display='block';}
   }catch(err){
